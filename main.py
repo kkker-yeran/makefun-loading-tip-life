@@ -21,16 +21,31 @@ def validate_entry(text):
         raise ValueError("entry must be a non-empty string")
     if "\n" in text or "\r" in text:
         raise ValueError("entry must be a single line")
+    try:
+        encoded = text.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValueError("entry is not encodable as UTF-8") from exc
+    if len(encoded.decode("utf-8").encode("utf-8")) != len(encoded):
+        raise ValueError("entry UTF-8 byte length is not stable")
     return text
 
 
 def write_entry(path, text):
-    """Write the validated entry to the target path with mode 0644."""
+    """Write the validated entry to the target path with mode 0644.
+
+    After writing, the file is read back and compared byte-for-byte
+    against the expected UTF-8 encoding, so a truncated or corrupted
+    write is reported as an error instead of passing silently.
+    """
     directory = os.path.dirname(os.path.abspath(path))
     os.makedirs(directory, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="") as f:
         f.write(text)
     os.chmod(path, 0o644)
+    with open(path, "rb") as f:
+        written = f.read()
+    if written != text.encode("utf-8"):
+        raise OSError("read-back verification failed for %s" % path)
 
 
 def main(argv=None):
